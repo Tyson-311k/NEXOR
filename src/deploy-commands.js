@@ -26,14 +26,25 @@ const commands = [
     ),
 ].map((c) => c.toJSON());
 
-const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
+async function registerCommands(token, clientId, guildId) {
+  const rest = new REST({ version: '10' }).setToken(token);
+  await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body: commands });
+}
 
-(async () => {
-  if (!process.env.CLIENT_ID || !process.env.GUILD_ID) {
-    console.error('❌ لازم تضيف CLIENT_ID و GUILD_ID في ملف .env');
+module.exports = { commands, registerCommands };
+
+// Run directly: npm run deploy
+if (require.main === module) {
+  (async () => {
+    if (!process.env.CLIENT_ID || !process.env.GUILD_ID) {
+      console.error('❌ لازم تضيف CLIENT_ID و GUILD_ID في ملف .env');
+      process.exit(1);
+    }
+    console.log('جارٍ تسجيل أوامر السلاش...');
+    await registerCommands(process.env.DISCORD_TOKEN, process.env.CLIENT_ID, process.env.GUILD_ID);
+    console.log('✅ تم تسجيل الأوامر بنجاح');
+  })().catch((err) => {
+    console.error(err);
     process.exit(1);
-  }
-  console.log('جارٍ تسجيل أوامر السلاش...');
-  await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID), { body: commands });
-  console.log('✅ تم تسجيل الأوامر بنجاح');
-})();
+  });
+}

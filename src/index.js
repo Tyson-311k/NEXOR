@@ -221,4 +221,17 @@ if (!process.env.DISCORD_TOKEN) {
   process.exit(1);
 }
 
-client.login(process.env.DISCORD_TOKEN);
+// Auto-register slash commands on startup (when CLIENT_ID + GUILD_ID are set),
+// so hosting (e.g. Railway) needs no separate deploy step.
+(async () => {
+  if (process.env.CLIENT_ID && process.env.GUILD_ID) {
+    try {
+      const { registerCommands } = require('./deploy-commands');
+      await registerCommands(process.env.DISCORD_TOKEN, process.env.CLIENT_ID, process.env.GUILD_ID);
+      console.log('✅ Slash commands registered');
+    } catch (err) {
+      console.error('⚠️ Slash command registration failed (bot will still start):', err.message);
+    }
+  }
+  await client.login(process.env.DISCORD_TOKEN);
+})();

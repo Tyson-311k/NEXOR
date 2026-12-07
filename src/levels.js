@@ -4,7 +4,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
+// DATA_DIR can be set in hosting (e.g. a Railway Volume mounted at /app/data)
+// so levels survive redeploys. Defaults to ./data next to the project.
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const DATA_FILE = path.join(DATA_DIR, 'levels.json');
 
 function load() {
