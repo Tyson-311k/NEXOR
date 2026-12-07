@@ -49,6 +49,7 @@ async function buildRankReply(user, guildId) {
       nextLevelXp: info.nextLevelXp,
       progress: info.progress,
       totalXp: info.xp,
+      messages: info.messages,
     });
     const file = new AttachmentBuilder(png, { name: 'rank.png' });
     return { files: [file] };
