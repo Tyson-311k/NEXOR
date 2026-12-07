@@ -20,7 +20,7 @@ const client = new Client({
 
 client.once('ready', () => {
   console.log(`✅ Logged in as ${client.user.tag}`);
-  client.user.setActivity('Xb • اكتب !p عشان تشوف لفلك');
+  client.user.setActivity('Xb • اكتب P عشان تشوف لفلك');
 });
 
 // ---------- Welcome new members (set WELCOME_CHANNEL_ID in .env to enable) ----------
@@ -80,8 +80,9 @@ client.on('messageCreate', async (message) => {
 
   const content = message.content.trim().toLowerCase();
 
-  // Text commands: !p  /  !rank  /  !level  -> show your rank card
-  if (content === '!p' || content === '!rank' || content === '!level' || content === '!لفل') {
+  // Text commands: P  /  !p  /  !rank  /  !level  -> show your rank card
+  // Main command per owner request: just write "P" in chat (content is lowercased above, so "P" and "p" both match)
+  if (content === 'p' || content === '!p' || content === '!rank' || content === '!level' || content === '!لفل') {
     const reply = await buildRankReply(message.author, message.guild.id);
     await message.reply(reply).catch(() => {});
     return;
@@ -100,7 +101,7 @@ client.on('messageCreate', async (message) => {
   if (leveledUp) {
     const embed = new EmbedBuilder()
       .setTitle('🎉 لفل جديد!')
-      .setDescription(`مبروك ${message.author}، وصلت **لفل ${newLevel}** في سيرفر **bexl**\nاكتب \`!p\` عشان تشوف بطاقتك`)
+      .setDescription(`مبروك ${message.author}، وصلت **لفل ${newLevel}** في سيرفر **bexl**\nاكتب \`P\` عشان تشوف بطاقتك`)
       .setColor(0x14b8a6)
       .setThumbnail(message.author.displayAvatarURL())
       .setTimestamp();
@@ -129,7 +130,7 @@ client.on('interactionCreate', async (interaction) => {
         .setTitle('أوامر بوت Xb')
         .setColor(0x5865f2)
         .addFields(
-          { name: '/rank أو !p', value: 'بطاقة لفلك و XP في صورة احترافية' },
+          { name: 'اكتب P أو /rank', value: 'بطاقة لفلك و XP في صورة احترافية' },
           { name: '/leaderboard', value: 'أعلى الأعضاء لفل في السيرفر' },
           { name: '/ping', value: 'يختبر سرعة استجابة البوت' },
           { name: '/help', value: 'يعرض هذه القائمة' },
