@@ -1,7 +1,7 @@
-// Xb — Rank card v3 for bexl server (1100x380 PNG)
-// Identity: blue primary, white secondary. Clean premium layout —
-// no stripes, no clutter: deep blue gradient, white glass panels,
-// solid blue progress bar, refined typography.
+// Xb — Rank card v4 for bexl server (1100x380 PNG)
+// Identity: blue primary, white secondary. Premium v4 layout:
+// progress ring around the avatar, glass stat panels, faint bexl
+// watermark, verified mark, XP-remaining pill, refined typography.
 // Uses @napi-rs/canvas. If it is not installed, the caller falls back to an embed.
 async function renderCardCanvas({ username, avatarUrl, level, rank, currentLevelXp, nextLevelXp, progress, totalXp, messages }) {
   const { createCanvas, loadImage } = require('@napi-rs/canvas');
@@ -45,6 +45,21 @@ async function renderCardCanvas({ username, avatarUrl, level, rank, currentLevel
   glow2.addColorStop(1, 'rgba(37,99,235,0)');
   ctx.fillStyle = glow2;
   ctx.fillRect(0, 120, 380, 260);
+  // Diagonal sheen across the top
+  const sheen = ctx.createLinearGradient(0, 0, W, H * 0.7);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.05)');
+  sheen.addColorStop(0.45, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, W, H * 0.7);
+  // Dot grid, top-left corner
+  ctx.fillStyle = 'rgba(147,197,253,0.20)';
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 8; c++) {
+      ctx.beginPath();
+      ctx.arc(44 + c * 17, 34 + r * 17, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   ctx.restore();
   // Top accent + border (blue / white hairline)
   ctx.fillStyle = BLUE;
@@ -87,6 +102,21 @@ async function renderCardCanvas({ username, avatarUrl, level, rank, currentLevel
     ctx.textAlign = 'left';
   }
   ctx.restore();
+  // Progress ring around the avatar: white track, blue arc = progress to next level
+  ctx.beginPath();
+  ctx.arc(ax, ay, ar + 19, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  if (p > 0) {
+    ctx.beginPath();
+    ctx.arc(ax, ay, ar + 19, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p);
+    ctx.strokeStyle = '#3b82f6';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+  }
   // Level badge: white disc, blue text
   const bx = ax + 76;
   const by = ay + 78;
@@ -114,7 +144,28 @@ async function renderCardCanvas({ username, avatarUrl, level, rank, currentLevel
   ctx.shadowOffsetY = 3;
   ctx.fillStyle = WHITE;
   ctx.font = 'bold 57px sans-serif';
-  ctx.fillText(String(username).slice(0, 20), 316, 116);
+  const uname = String(username).slice(0, 20);
+  ctx.fillText(uname, 316, 116);
+  // Verified mark: blue disc + white check, right after the name
+  const nameW = ctx.measureText(uname).width;
+  const vx = 316 + nameW + 27;
+  const vy = 92;
+  if (vx < 688) {
+  ctx.beginPath();
+  ctx.arc(vx, vy, 15, 0, Math.PI * 2);
+  ctx.fillStyle = '#2563eb';
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3.4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(vx - 6.5, vy + 0.5);
+  ctx.lineTo(vx - 1.8, vy + 5.2);
+  ctx.lineTo(vx + 7, vy - 5.5);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+  }
   ctx.restore();
   const pillText = 'bexl  —  Xb RANK CARD';
   ctx.font = 'bold 20px sans-serif';
@@ -191,10 +242,11 @@ async function renderCardCanvas({ username, avatarUrl, level, rank, currentLevel
   // ---- Bottom pills (white family only) ----
   const stats = [`${currentLevelXp} / ${nextLevelXp} XP`, `TOTAL  ${totalXp} XP`];
   if (messages != null) stats.push(messages === 1 ? '1 MESSAGE' : `${messages} MESSAGES`);
+  stats.push(`${nextLevelXp - currentLevelXp} XP TO LEVEL ${Number(level) + 1}`);
   let sx = 318;
-  ctx.font = 'bold 20px sans-serif';
+  ctx.font = 'bold 19px sans-serif';
   for (const s of stats) {
-    const w = ctx.measureText(s).width + 36;
+    const w = ctx.measureText(s).width + 32;
     rr(sx, 310, w, 37, 18.5);
     ctx.fillStyle = 'rgba(255,255,255,0.08)';
     ctx.fill();
@@ -202,19 +254,21 @@ async function renderCardCanvas({ username, avatarUrl, level, rank, currentLevel
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = '#eff6ff';
-    ctx.fillText(s, sx + 18, 336);
+    ctx.fillText(s, sx + 16, 336);
     sx += w + 13;
   }
   if (Number(rank) === 1) {
-    // TOP RANK as a solid blue badge with white text
+    // TOP RANK as a solid blue badge — only when the stats row leaves room for it
     const label = '★  TOP RANK';
     ctx.font = 'bold 20px sans-serif';
     const w = ctx.measureText(label).width + 36;
-    rr(W - 48 - w, 310, w, 37, 18.5);
-    ctx.fillStyle = '#2563eb';
-    ctx.fill();
-    ctx.fillStyle = WHITE;
-    ctx.fillText(label, W - 48 - w + 18, 336);
+    if (sx + 6 + w <= W - 48) {
+      rr(W - 48 - w, 310, w, 37, 18.5);
+      ctx.fillStyle = '#2563eb';
+      ctx.fill();
+      ctx.fillStyle = WHITE;
+      ctx.fillText(label, W - 48 - w + 18, 336);
+    }
   }
 
   return canvas;
