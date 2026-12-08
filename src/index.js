@@ -7,7 +7,7 @@ const {
   AttachmentBuilder,
 } = require('discord.js');
 const { addXp, getRank, getLeaderboard } = require('./levels');
-const { createRankCard } = require('./rankCard');
+const { createRankCard, createAnimatedRankCard } = require('./rankCard');
 
 const client = new Client({
   intents: [
@@ -39,18 +39,26 @@ client.on('guildMemberAdd', async (member) => {
 // ---------- Rank card (professional image, with embed fallback) ----------
 async function buildRankReply(user, guildId) {
   const info = getRank(guildId, user.id);
+  const cardData = {
+    username: user.username,
+    avatarUrl: user.displayAvatarURL({ extension: 'png', size: 256 }),
+    level: info.level,
+    rank: info.rank,
+    currentLevelXp: info.currentLevelXp,
+    nextLevelXp: info.nextLevelXp,
+    progress: info.progress,
+    totalXp: info.xp,
+    messages: info.messages,
+  };
+  // Animated card first (logo -> loading -> reveal), then still PNG, then embed.
   try {
-    const png = await createRankCard({
-      username: user.username,
-      avatarUrl: user.displayAvatarURL({ extension: 'png', size: 256 }),
-      level: info.level,
-      rank: info.rank,
-      currentLevelXp: info.currentLevelXp,
-      nextLevelXp: info.nextLevelXp,
-      progress: info.progress,
-      totalXp: info.xp,
-      messages: info.messages,
-    });
+    const gif = await createAnimatedRankCard(cardData);
+    return { files: [new AttachmentBuilder(gif, { name: 'rank-card.gif' })] };
+  } catch (animErr) {
+    console.error('Animated rank card failed, trying still image:', animErr.message);
+  }
+  try {
+    const png = await createRankCard(cardData);
     const file = new AttachmentBuilder(png, { name: 'rank.png' });
     return { files: [file] };
   } catch (err) {
@@ -58,7 +66,7 @@ async function buildRankReply(user, guildId) {
     const embed = new EmbedBuilder()
       .setTitle(`بطاقة ${user.username} — bexl`)
       .setThumbnail(user.displayAvatarURL())
-      .setColor(0x14b8a6)
+      .setColor(0x2563eb)
       .addFields(
         { name: 'اللفل', value: String(info.level), inline: true },
         { name: 'الترتيب', value: `#${info.rank}`, inline: true },
@@ -103,7 +111,7 @@ client.on('messageCreate', async (message) => {
     const embed = new EmbedBuilder()
       .setTitle('🎉 لفل جديد!')
       .setDescription(`مبروك ${message.author}، وصلت **لفل ${newLevel}** في سيرفر **bexl**\nاكتب \`P\` عشان تشوف بطاقتك`)
-      .setColor(0x14b8a6)
+      .setColor(0x2563eb)
       .setThumbnail(message.author.displayAvatarURL())
       .setTimestamp();
     // Announce in the level-up room if set, otherwise in the current channel

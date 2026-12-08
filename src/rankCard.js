@@ -3,7 +3,7 @@
 // no stripes, no clutter: deep blue gradient, white glass panels,
 // solid blue progress bar, refined typography.
 // Uses @napi-rs/canvas. If it is not installed, the caller falls back to an embed.
-async function createRankCard({ username, avatarUrl, level, rank, currentLevelXp, nextLevelXp, progress, totalXp, messages }) {
+async function renderCardCanvas({ username, avatarUrl, level, rank, currentLevelXp, nextLevelXp, progress, totalXp, messages }) {
   const { createCanvas, loadImage } = require('@napi-rs/canvas');
 
   const W = 1100;
@@ -217,7 +217,151 @@ async function createRankCard({ username, avatarUrl, level, rank, currentLevelXp
     ctx.fillText(label, W - 48 - w + 18, 336);
   }
 
+  return canvas;
+}
+
+async function createRankCard(data) {
+  const canvas = await renderCardCanvas(data);
   return canvas.toBuffer('image/png');
 }
 
-module.exports = { createRankCard };
+// Animated version (GIF): bexl logo intro -> loading counter -> card reveal,
+// then it settles on the final card as a still image (plays once).
+async function createAnimatedRankCard(data) {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const { GIFEncoder, quantize, applyPalette } = require('gifenc');
+
+  const finalCanvas = await renderCardCanvas(data); // 1100x380
+  const FW = 880;
+  const FH = 304;
+  const frame = createCanvas(FW, FH);
+  const fx = frame.getContext('2d');
+  const gif = GIFEncoder();
+  let firstFrame = true;
+
+  const pushFrame = (delay) => {
+    const img = fx.getImageData(0, 0, FW, FH);
+    const palette = quantize(img.data, 256);
+    const index = applyPalette(img.data, palette);
+    const opts = { palette, delay };
+    if (firstFrame) {
+      opts.first = true;
+      opts.repeat = -1; // play once, then rest on the final card
+      firstFrame = false;
+    }
+    gif.writeFrame(index, FW, FH, opts);
+  };
+
+  const drawBg = () => {
+    const g = fx.createLinearGradient(0, 0, FW, FH);
+    g.addColorStop(0, '#050a1e');
+    g.addColorStop(0.5, '#081a45');
+    g.addColorStop(1, '#0b2d6e');
+    fx.fillStyle = g;
+    fx.fillRect(0, 0, FW, FH);
+    const glow = fx.createRadialGradient(810, -20, 0, 810, -20, 260);
+    glow.addColorStop(0, 'rgba(59,130,246,0.35)');
+    glow.addColorStop(1, 'rgba(59,130,246,0)');
+    fx.fillStyle = glow;
+    fx.fillRect(520, -40, 360, 320);
+  };
+  const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+  const cx = FW / 2;
+
+  // ---- Phase 1: bexl logo intro ----
+  const LOGO_FRAMES = 9;
+  for (let i = 0; i < LOGO_FRAMES; i++) {
+    const t = easeOut(i / (LOGO_FRAMES - 1));
+    drawBg();
+    fx.save();
+    fx.globalAlpha = t;
+    fx.translate(cx, 138);
+    fx.scale(0.92 + 0.08 * t, 0.92 + 0.08 * t);
+    fx.translate(-cx, -138);
+    fx.textAlign = 'center';
+    fx.fillStyle = '#bfdbfe';
+    fx.font = 'bold 25px sans-serif';
+    fx.fillText('X b', cx, 78);
+    // "bexl" with a blue x
+    fx.font = 'bold 104px sans-serif';
+    const parts = [['be', '#ffffff'], ['x', '#3b82f6'], ['l', '#ffffff']];
+    const widths = parts.map(([s]) => fx.measureText(s).width);
+    let tx = cx - widths.reduce((a, b) => a + b, 0) / 2;
+    fx.textAlign = 'left';
+    parts.forEach(([s, color], k) => {
+      fx.fillStyle = color;
+      fx.fillText(s, tx, 168);
+      tx += widths[k];
+    });
+    // Growing underline
+    fx.fillStyle = '#2563eb';
+    fx.fillRect(cx - 105 * t, 188, 210 * t, 6);
+    fx.fillStyle = 'rgba(219,234,254,0.8)';
+    fx.font = 'bold 19px sans-serif';
+    fx.textAlign = 'center';
+    fx.fillText('R A N K   S Y S T E M', cx, 232);
+    fx.restore();
+    pushFrame(90);
+  }
+
+  // ---- Phase 2: loading counter 0 -> 100 ----
+  const LOAD_FRAMES = 14;
+  for (let i = 0; i < LOAD_FRAMES; i++) {
+    const t = easeOut(i / (LOAD_FRAMES - 1));
+    const pct = Math.round(t * 100);
+    drawBg();
+    fx.textAlign = 'center';
+    fx.fillStyle = 'rgba(219,234,254,0.85)';
+    fx.font = 'bold 21px sans-serif';
+    fx.fillText('L O A D I N G', cx, 96);
+    fx.fillStyle = '#ffffff';
+    fx.font = 'bold 74px sans-serif';
+    fx.fillText(`${pct}%`, cx, 172);
+    // Bar
+    const barW = 440;
+    const barX = cx - barW / 2;
+    const barY = 200;
+    fx.beginPath();
+    fx.roundRect(barX, barY, barW, 16, 8);
+    fx.fillStyle = 'rgba(255,255,255,0.13)';
+    fx.fill();
+    if (pct > 0) {
+      const fg = fx.createLinearGradient(barX, 0, barX + barW, 0);
+      fg.addColorStop(0, '#2563eb');
+      fg.addColorStop(0.55, '#3b82f6');
+      fg.addColorStop(1, '#60a5fa');
+      fx.beginPath();
+      fx.roundRect(barX, barY, Math.max(16, barW * t), 16, 8);
+      fx.fillStyle = fg;
+      fx.fill();
+    }
+    fx.textAlign = 'left';
+    pushFrame(70);
+  }
+
+  // ---- Phase 3: card reveal (fade + settle) ----
+  const REVEAL_FRAMES = 8;
+  for (let i = 0; i < REVEAL_FRAMES; i++) {
+    const t = easeOut(i / (REVEAL_FRAMES - 1));
+    drawBg();
+    fx.save();
+    fx.globalAlpha = t;
+    const s = 1.02 - 0.02 * t;
+    fx.translate(cx, FH / 2);
+    fx.scale(s, s);
+    fx.translate(-cx, -FH / 2);
+    fx.drawImage(finalCanvas, 0, 0, FW, FH);
+    fx.restore();
+    pushFrame(70);
+  }
+
+  // ---- Final hold: rest on the card ----
+  drawBg();
+  fx.drawImage(finalCanvas, 0, 0, FW, FH);
+  pushFrame(6000);
+
+  gif.finish();
+  return Buffer.from(gif.bytes());
+}
+
+module.exports = { createRankCard, createAnimatedRankCard };
